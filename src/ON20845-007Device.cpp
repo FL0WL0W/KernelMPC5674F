@@ -30,10 +30,10 @@ namespace E92
 			return;
 
 		static std::uint16_t message[] = {
-			0x6AA4U, 0xA1F0U, 0x0000U,
-			0x6944U, 0xA1F0U, 0x0000U,
+			0x62A0U, 0x0000U, 0x0000U,
+			0x6140U, 0x0000U, 0x0000U,
 		};
-
+		
 		_service.Transfer(
 			reinterpret_cast< std::uint8_t *>(message),
 			nullptr,

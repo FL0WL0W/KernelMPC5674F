@@ -54,6 +54,18 @@ extern "C" int main()
 	asm("wrteei 0");
 
 	MPC56xxSystemClockService::Initialize(8000000U, 256000000U);
+
+	// BAM disables FlexCAN and returns these pads to GPIO before handoff.
+	// Own the CAN-A routing rather than inheriting it from the stock loader.
+	SIU.PCR[83U].R = 0x060CU; // CNTXA: primary function, push-pull output.
+	SIU.PCR[84U].R = 0x0500U; // CNRXA: primary function, input enabled.
+
+	// Route DSPI-D to the PMIC even when BAM enters the kernel directly.
+	SIU.PCR[106U].R = 0x0A04U; // PCS0_D
+	SIU.PCR[470U].R = 0x0A04U; // SCK_D
+	SIU.PCR[471U].R = 0x0A14U; // SOUT_D
+	SIU.PCR[472U].R = 0x0914U; // SIN_D
+
 	MPC5xxxSPIService on20845SPI(&DSPI_D, ON20845Configuration, 0U, 0U);
 	E92::ON20845_007Device on20845(on20845SPI);
 
