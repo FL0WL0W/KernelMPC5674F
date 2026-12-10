@@ -17,7 +17,7 @@
         "CMAKE_C_FLAGS_RELEASE": "-mcpu=e200z7 -Oz -DNDEBUG -Wall -Wextra",
         "CMAKE_CXX_FLAGS_RELEASE": "-mcpu=e200z7 -Oz -DNDEBUG -flto=full -Wall -Wextra",
         "CMAKE_ASM_FLAGS_RELEASE": "-mcpu=e200z7",
-        "CMAKE_EXE_LINKER_FLAGS_RELEASE": "-flto=full -Wl,--gc-sections -Wl,-Map,firmware.map -T\"${sourceDir}/MPC5674_RAM.ld\"",
+        "CMAKE_EXE_LINKER_FLAGS_RELEASE": "-flto=full -Wl,--gc-sections -T\"${sourceDir}/MPC5674_RAM.ld\"",
         "CMAKE_CXX_EXTENSIONS": "OFF",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }

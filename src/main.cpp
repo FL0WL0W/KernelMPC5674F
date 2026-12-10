@@ -1,8 +1,7 @@
 #include "MPC56xxSystemClockService.h"
 #include "MPC5xxxFlexCAN2Service.h"
-#include "MPC5xxxSPIService.h"
 #include "MPC5674FFlashService.h"
-#include "ON20845-007Device.h"
+#include "WatchdogBoard.h"
 #include "UDSService.h"
 
 #include <cstddef>
@@ -11,23 +10,13 @@
 using namespace EmbeddedIOServices;
 using namespace MPC5xxx;
 
+#if defined(ECU_E92)
 extern "C" [[noreturn]] void ExitToBootloaderUploadRoutine();
+#endif
 
 namespace
 {
 	constexpr std::uint32_t LoopPeriodTimebaseTicks = 3200000U;
-	constexpr MPC5xxxSPIServiceConfiguration ON20845Configuration = {
-		0U,
-		4800000U,
-		16U,
-		SPIClockPolarity::IdleLow,
-		SPIClockPhase::CaptureOnLeadingEdge,
-		500U,
-		1500U,
-		3000U,
-		false,
-		false,
-	};
 
 	std::uint32_t ReadTimebase()
 	{
@@ -60,14 +49,7 @@ extern "C" int main()
 	SIU.PCR[83U].R = 0x060CU; // CNTXA: primary function, push-pull output.
 	SIU.PCR[84U].R = 0x0500U; // CNRXA: primary function, input enabled.
 
-	// Route DSPI-D to the PMIC even when BAM enters the kernel directly.
-	SIU.PCR[106U].R = 0x0A04U; // PCS0_D
-	SIU.PCR[470U].R = 0x0A04U; // SCK_D
-	SIU.PCR[471U].R = 0x0A14U; // SOUT_D
-	SIU.PCR[472U].R = 0x0914U; // SIN_D
-
-	MPC5xxxSPIService on20845SPI(&DSPI_D, ON20845Configuration, 0U, 0U);
-	E92::ON20845_007Device on20845(on20845SPI);
+	InitializeExternalWatchdog();
 
     MPC5xxxFlexCAN2Service::Initialize(CAN_A, CANBaudRate::Kbps500, 0U);
 	ICommunicationService* const isotp = MPC5xxxFlexCAN2Service::Instance().GetISOTPService(
@@ -98,7 +80,11 @@ extern "C" int main()
 			E92::UDSFlashWriteCompletion completion) {
 			return flashService.QueueWrite(address, data, length, completion);
 		},
+#if defined(ECU_E92)
 		ExitToBootloaderUploadRoutine,
+#else
+		{},
+#endif
 		[&flashService](std::uint8_t subFunction,
 			std::uint16_t routineIdentifier,
 			const std::uint8_t* optionRecord,
@@ -121,7 +107,7 @@ extern "C" int main()
 	while (true)
 	{
 		MPC5xxxFlexCAN2Service::PollFlexCAN(CAN_A);
-		MPC5xxxSPIService::Service(&DSPI_D);
+		PollExternalWatchdog();
 
 		const std::uint32_t now = ReadTimebase();
 		flashService.Service(now, isotp->Ready());
@@ -131,6 +117,6 @@ extern "C" int main()
 
 		loopStart = now;
 		ServiceCoreWatchdog();
-		on20845.ServiceWatchdog();
+		FeedExternalWatchdog();
 	}
 }

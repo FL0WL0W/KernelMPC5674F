@@ -1,10 +1,10 @@
-# MPC5674F E92 RAM Kernel
+# MPC5674F RAM Kernel
 
-This project builds a small Book E kernel for the MPC5674F used in the E92 ECU. It is loaded through the stock bootloader, runs entirely from SRAM, and provides UDS services for reading memory and erasing/programming internal flash.
+This project builds E92 and GPEC2A variants of a small Book E kernel for the MPC5674F. The kernel runs entirely from SRAM and provides UDS services for reading memory and erasing/programming internal flash.
 
 The kernel is volatile. Resetting or power-cycling the ECU returns control to the firmware stored in flash.
 
-While running, the kernel services both the MPC core watchdog and the ON20845-007 companion watchdog.
+Both variants service the MPC core watchdog. E92 also services the ON20845-007 companion watchdog over DSPI-D. GPEC2A uses no external watchdog and leaves the DSPI-D pads untouched.
 
 ## SRAM initialization at entry
 
@@ -95,6 +95,10 @@ LLVM logs are `llvm-host-configure.log` and `llvm-host-build.log` under
 builds before rebuilding. Use `cmake --fresh --preset MPC5674F-Release` when
 migrating an existing GCC build or changing compiler or CPU settings.
 
+The default build produces both variants. To select one, configure with
+`-DKERNEL_VARIANTS=E92` or `-DKERNEL_VARIANTS=GPEC2A`. Use
+`-DKERNEL_VARIANTS="E92;GPEC2A"` to select both again in an existing build directory.
+
 Build outputs:
 
 | File | Purpose |
@@ -104,7 +108,10 @@ Build outputs:
 | `build/MPC5674F-Release/firmware.elf` | ELF with symbols for debugging |
 | `build/MPC5674F-Release/firmware.map` | Linker map and memory layout |
 
-The binary is linked for `0x40010000` and must fit inside the 128 KiB `SRAM_CODE` region defined by `MPC5674_RAM.ld`. It is not position independent and must not be loaded at a different address.
+GPEC2A outputs are under `build/MPC5674F-Release/GPEC2A/`, with
+`Kernel-GPEC2A.bin`, `Kernel-GPEC2A.hex`, `firmware.elf`, and `firmware.map`.
+
+Each binary is linked for `0x40010000` and must fit inside the 128 KiB `SRAM_CODE` region defined by `MPC5674_RAM.ld`. It is not position independent and must not be loaded at a different address.
 
 ## Runtime configuration
 
@@ -122,7 +129,7 @@ The binary is linked for `0x40010000` and must fit inside the 128 KiB `SRAM_CODE
 
 All multibyte UDS fields described below are big-endian.
 
-## Loading and executing the kernel
+## Loading and executing the E92 kernel
 
 The kernel does not contain its own loader. A host must use the stock E92 application and bootloader to place `Kernel-E92.bin` in SRAM and branch to it.
 
@@ -426,7 +433,7 @@ Use the same `34`/`36`/`37` sequence. Data is copied directly when its TransferD
 | Request | Response | Purpose |
 | --- | --- | --- |
 | `27 01` | `67 01 00 00` | Stub security-access seed used by the current tooling |
-| `10 02` | `50` | Exit the RAM kernel through the stock bootloader upload-entry path |
+| `10 02` | `50` (E92), `7F 10 22` (GPEC2A) | Enter the stock E92 bootloader upload routine when available |
 
 After `10 02`, assume the kernel is no longer running and repeat the complete load/execute procedure before sending more kernel UDS requests.
 

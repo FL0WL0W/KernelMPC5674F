@@ -196,6 +196,7 @@ CallFunctionArrayComplete:
 	addi	1, 1, 32
 	blr
 
+#if defined(ECU_E92)
 # Enter the flash-resident E92 bootloader upload routine through its exported
 # application API.  The first function pointer in the bootloader API table at
 # 0x0000FF80 points to the upload entry (0x0000B1F0 in the analyzed firmware).
@@ -215,3 +216,4 @@ ExitToBootloaderUploadRoutine:
 	bctr
 	.size ExitToBootloaderUploadRoutine, .-ExitToBootloaderUploadRoutine
 
+#endif
