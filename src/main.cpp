@@ -56,9 +56,13 @@ extern "C" int main()
 		{0x7E0U, 0U},
 		{0x7E8U, 0U});
 	const E92::UDSMemoryRegion udsReadRegions[] = {
+#if defined(ECU_GPEC2A)
+		{0x00000000U, 0x00400000U, true},
+#else
 		{0x00000000U, 0x0001FFF8U, true},
 		{0x00020000U, 0x0000FFF8U, true},
 		{0x00030000U, 0x003D0000U, true},
+#endif
 		{0x00EFC000U, 0x00004000U, true},
 		{0x00FFC000U, 0x00004000U, true},
 		{0x40000000U, 0x00040000U, false},
