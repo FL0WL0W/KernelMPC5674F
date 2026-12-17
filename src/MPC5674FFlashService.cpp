@@ -161,15 +161,15 @@ namespace E92
 	}
 
 	void MPC5674FFlashService::SendNegative(
-		const EmbeddedIOServices::communication_send_callback_t& send,
+		EmbeddedIOServices::ICommunicationService *sendService,
 		std::uint8_t code) const
 	{
 		const std::uint8_t response[] = {0x7FU, 0x31U, code};
-		send(response, sizeof(response));
+		sendService->Send(response, sizeof(response));
 	}
 
 	void MPC5674FFlashService::SendEraseStatus(
-		const EmbeddedIOServices::communication_send_callback_t& send,
+		EmbeddedIOServices::ICommunicationService *sendService,
 		std::uint8_t block,
 		EraseStatus status) const
 	{
@@ -181,12 +181,12 @@ namespace E92
 			block,
 			static_cast<std::uint8_t>(status),
 		};
-		send(response, sizeof(response));
+		sendService->Send(response, sizeof(response));
 	}
 
 	void MPC5674FFlashService::QueueErase(
 		std::uint8_t block,
-		const EmbeddedIOServices::communication_send_callback_t& send)
+		EmbeddedIOServices::ICommunicationService *sendService)
 	{
 		// Treat a repeated request as a status query. This makes retrying a lost
 		// UDS response safe without erasing the same block twice.
@@ -198,14 +198,14 @@ namespace E92
 			const bool running = offset == 0U &&
 				(_operation == Operation::EraseStart ||
 				 _operation == Operation::EraseWait);
-			SendEraseStatus(send, block,
+			SendEraseStatus(sendService, block,
 				running ? EraseStatus::Running : EraseStatus::Queued);
 			return;
 		}
 
 		if (_eraseQueueCount == BlockCount)
 		{
-			SendEraseStatus(send, block, EraseStatus::Failed);
+			SendEraseStatus(sendService, block, EraseStatus::Failed);
 			return;
 		}
 
@@ -213,9 +213,9 @@ namespace E92
 			(_eraseQueueHead + _eraseQueueCount) % BlockCount;
 		_eraseQueue[tail].Block = block;
 		_eraseQueue[tail].Sequence = _nextOperationSequence++;
-		_eraseQueue[tail].Send = send;
+		_eraseQueue[tail].CommunicationService = sendService;
 		++_eraseQueueCount;
-		SendEraseStatus(send, block, EraseStatus::Queued);
+		SendEraseStatus(sendService, block, EraseStatus::Queued);
 	}
 
 	void MPC5674FFlashService::BeginErase(std::uint32_t now)
@@ -223,7 +223,7 @@ namespace E92
 		_eraseBlock = _eraseQueue[_eraseQueueHead].Block;
 		_lastStatusTime = now;
 		CancelHash(_eraseBlock);
-		SendEraseStatus(_eraseQueue[_eraseQueueHead].Send,
+		SendEraseStatus(_eraseQueue[_eraseQueueHead].CommunicationService,
 			_eraseBlock, EraseStatus::Running);
 		_operation = Operation::EraseStart;
 	}
@@ -433,7 +433,7 @@ namespace E92
 		MarkEraseResult(_eraseBlock, successful);
 
 		EraseRequest& request = _eraseQueue[_eraseQueueHead];
-		SendEraseStatus(request.Send, request.Block, status);
+		SendEraseStatus(request.CommunicationService, request.Block, status);
 		request = EraseRequest();
 		_eraseQueueHead = (_eraseQueueHead + 1U) % BlockCount;
 		--_eraseQueueCount;
@@ -772,7 +772,7 @@ namespace E92
 				_cacheStatus[block] = CacheStatus::NeedsHash;
 		}
 		const std::uint8_t pending[] = {0x7FU, 0x31U, 0x78U};
-		_inventorySend(pending, sizeof(pending));
+		_inventoryCommunicationService->Send(pending, sizeof(pending));
 	}
 
 	void MPC5674FFlashService::ServiceInventory()
@@ -794,13 +794,13 @@ namespace E92
 		WriteBigEndian32(_inventoryResponse + record + 5U, block.Length);
 		for (std::size_t i = 0U; i < HashLength; ++i)
 			_inventoryResponse[record + 9U + i] = _hashCache[_inventoryBlock][i];
-		_inventorySend(_inventoryResponse, sizeof(_inventoryResponse));
+		_inventoryCommunicationService->Send(_inventoryResponse, sizeof(_inventoryResponse));
 
 		++_inventoryBlock;
 		_lastStatusTime = 0U;
 		if (_inventoryBlock == BlockCount)
 		{
-			_inventorySend = EmbeddedIOServices::communication_send_callback_t();
+			_inventoryCommunicationService = nullptr;
 			_inventoryActive = false;
 		}
 	}
@@ -810,14 +810,14 @@ namespace E92
 		std::uint16_t routineIdentifier,
 		const std::uint8_t* optionRecord,
 		std::size_t optionRecordLength,
-		const EmbeddedIOServices::communication_send_callback_t& send)
+		EmbeddedIOServices::ICommunicationService *sendService)
 	{
 		if (routineIdentifier != InventoryRoutineIdentifier &&
 			routineIdentifier != EraseRoutineIdentifier)
 			return false;
 		if (subFunction != 0x01U)
 		{
-			SendNegative(send, 0x12U);
+			SendNegative(sendService, 0x12U);
 			return true;
 		}
 
@@ -825,16 +825,16 @@ namespace E92
 		{
 			if (optionRecordLength != 0U)
 			{
-				SendNegative(send, 0x13U);
+				SendNegative(sendService, 0x13U);
 				return true;
 			}
 			if (_inventoryActive || _operation != Operation::Idle ||
 				_eraseQueueCount != 0U || _activeProgram.Data != nullptr)
 			{
-				SendNegative(send, 0x21U);
+				SendNegative(sendService, 0x21U);
 				return true;
 			}
-			_inventorySend = send;
+			_inventoryCommunicationService = sendService;
 			StartInventory();
 			return true;
 		}
@@ -842,10 +842,10 @@ namespace E92
 		if (optionRecord == nullptr || optionRecordLength != 1U ||
 			optionRecord[0] >= BlockCount)
 		{
-			SendNegative(send, optionRecordLength == 1U ? 0x31U : 0x13U);
+			SendNegative(sendService, optionRecordLength == 1U ? 0x31U : 0x13U);
 			return true;
 		}
-		QueueErase(optionRecord[0], send);
+		QueueErase(optionRecord[0], sendService);
 		return true;
 	}
 
@@ -881,7 +881,7 @@ namespace E92
 				StatusPeriodTicks)
 			{
 				_lastStatusTime = now;
-				SendEraseStatus(_eraseQueue[_eraseQueueHead].Send,
+				SendEraseStatus(_eraseQueue[_eraseQueueHead].CommunicationService,
 					_eraseQueue[_eraseQueueHead].Block, EraseStatus::Running);
 			}
 			return;
@@ -897,7 +897,7 @@ namespace E92
 			{
 				_lastStatusTime = now;
 				const std::uint8_t pending[] = {0x7FU, 0x31U, 0x78U};
-				_inventorySend(pending, sizeof(pending));
+				_inventoryCommunicationService->Send(pending, sizeof(pending));
 				return;
 			}
 			if (_lastStatusTime == 0U)

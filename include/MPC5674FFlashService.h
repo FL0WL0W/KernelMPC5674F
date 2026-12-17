@@ -19,7 +19,7 @@ namespace E92
 			std::uint16_t routineIdentifier,
 			const std::uint8_t* optionRecord,
 			std::size_t optionRecordLength,
-			const EmbeddedIOServices::communication_send_callback_t& send);
+			EmbeddedIOServices::ICommunicationService *sendService);
 
 		// QueueWrite copies data before returning. One request may be active and
 		// one may wait behind it, allowing UDS TransferData to remain pipelined.
@@ -81,7 +81,7 @@ namespace E92
 		{
 			std::uint8_t Block = 0U;
 			std::uint32_t Sequence = 0U;
-			EmbeddedIOServices::communication_send_callback_t Send;
+			EmbeddedIOServices::ICommunicationService *CommunicationService;
 		};
 
 		struct ProgramRequest
@@ -127,23 +127,23 @@ namespace E92
 		std::uint8_t _hashBlock = 0U;
 		std::uint32_t _hashOffset = 0U;
 
-		EmbeddedIOServices::communication_send_callback_t _inventorySend;
+		EmbeddedIOServices::ICommunicationService *_inventoryCommunicationService;
 		std::uint8_t _inventoryResponse[InventoryResponseLength] = {};
 		bool _inventoryActive = false;
 		bool _communicationReady = true;
 		std::uint8_t _inventoryBlock = 0U;
 
 		void SendNegative(
-			const EmbeddedIOServices::communication_send_callback_t& send,
+			EmbeddedIOServices::ICommunicationService *sendService,
 			std::uint8_t code) const;
 		void SendEraseStatus(
-			const EmbeddedIOServices::communication_send_callback_t& send,
+			EmbeddedIOServices::ICommunicationService *sendService,
 			std::uint8_t block,
 			EraseStatus status) const;
 
 		void QueueErase(
 			std::uint8_t block,
-			const EmbeddedIOServices::communication_send_callback_t& send);
+			EmbeddedIOServices::ICommunicationService *sendService);
 		void BeginErase(std::uint32_t now);
 		void StartErasePhase();
 		void WaitForErase();
