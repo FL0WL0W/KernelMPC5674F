@@ -1,3 +1,5 @@
+# This repository has been archived! Kernels have all been moved to https://github.com/FL0WL0W/BootloaderMPC
+
 # MPC5674F RAM Kernel
 
 This project builds E92 and GPEC2A variants of a small Book E kernel for the MPC5674F. The kernel runs entirely from SRAM and provides UDS services for reading memory and erasing/programming internal flash.
